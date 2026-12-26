@@ -1,0 +1,8 @@
+# API de Animes — Project Anime (puchflix-go) · Creado por Puchet
+.git
+.gitignore
+.env
+.env.*
+!.env.example
+bin/
+*.log

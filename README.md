@@ -17,6 +17,21 @@ curl http://localhost:8090/health
 
 Requiere Go 1.25+ (probado con 1.27.5). Para las descargas con Sonarr, ver [`GUIA.md`](GUIA.md) (`.env`, aria2 y cliente qBittorrent-shim).
 
+## Docker
+
+```bash
+cp .env.example .env        # editá IPs, API_KEYS, ARIA2_*, QB_PASSWORD, etc.
+docker compose up -d --build
+curl http://localhost:8090/health
+docker compose logs -f puchflix-go
+```
+
+- `Dockerfile` multi-stage (`golang:1.27-alpine` → `alpine:3.22` con **ffmpeg** y certificados): binario estático, `ADDR=:8090`, healthcheck en `/health`.
+- `docker-compose.yml`: servicio `puchflix-go`, puerto `${PORT:-8090}:8090`, `env_file: .env` (las variables se pasan en runtime; **`.env` no entra en la imagen** por `.dockerignore`).
+- No necesita volúmenes: el contenedor solo habla con aria2 por JSON-RPC (las carpetas `ARIA2_DIR`/`SONARR_ARIA2_DIR` son las de aria2 y Sonarr, no las de este contenedor).
+- `PUBLIC_BASE_URL` tiene que ser una URL alcanzable **desde aria2** (IP del host, no `localhost`). `FFMPEG_PATH` se fuerza a `/usr/bin/ffmpeg` dentro del contenedor.
+- Para Sonarr, apuntá el indexer y el cliente qBittorrent a `http://<IP-DEL-HOST>:8090`.
+
 ## Endpoints
 
 | Método | Ruta | Descripción |

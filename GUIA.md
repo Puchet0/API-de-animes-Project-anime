@@ -101,6 +101,20 @@ curl http://localhost:8090/health
 curl "http://localhost:8090/api/v1/search?q=frieren"
 ```
 
+### 4.0 Alternativa con Docker (más fácil)
+
+```bash
+cp .env.example .env          # editar valores (ver 4.1)
+docker compose up -d --build
+curl http://localhost:8090/health
+```
+
+- La imagen (`Dockerfile`) compila con `golang:1.27-alpine` y corre en `alpine:3.22` con **ffmpeg** ya incluido.
+- El compose usa `env_file: .env` (sin hornear secretos en la imagen; `.dockerignore` excluye `.env`, `.git`, `bin/`).
+- Sin volúmenes: el contenedor solo usa la API/JSON-RPC de aria2; las rutas `ARIA2_DIR`/`SONARR_ARIA2_DIR` pertenecen a aria2 y Sonarr.
+- `PUBLIC_BASE_URL` debe ser alcanzable desde aria2 (IP del host, no `localhost`).
+- Si cambiás el puerto: `PORT=9090 docker compose up -d` (y actualizá `PUBLIC_BASE_URL`).
+
 ### 4.1 Qué editar en `.env` (lo mínimo para otra persona)
 
 | Variable | ¿Cambiar? | Qué poner |

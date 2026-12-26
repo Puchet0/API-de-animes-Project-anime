@@ -1,0 +1,23 @@
+# API de Animes — Project Anime (puchflix-go) · Creado por Puchet — https://github.com/Puchet0
+# Uso: cp .env.example .env  (editar)  &&  docker compose up -d --build
+services:
+  puchflix-go:
+    build: .
+    image: puchflix-go:latest
+    container_name: puchflix-go
+    restart: unless-stopped
+    ports:
+      - "${PORT:-8090}:8090"
+    # Las variables salen de tu .env local (nunca se hornea en la imagen: ver .dockerignore)
+    env_file:
+      - .env
+    environment:
+      # Dentro del contenedor el server escucha en :8090 y ffmpeg viene en la imagen
+      ADDR: ":8090"
+      FFMPEG_PATH: /usr/bin/ffmpeg
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8090/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
