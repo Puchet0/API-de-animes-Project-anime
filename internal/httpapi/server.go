@@ -5,7 +5,10 @@ import (
 	"context"
 	"encoding/json"
 	"io"
+	"log"
 	"net/http"
+	"os"
+	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
@@ -13,6 +16,8 @@ import (
 
 	"puchflix-go/internal/cache"
 	"puchflix-go/internal/config"
+	"puchflix-go/internal/covers"
+	"puchflix-go/internal/diskcache"
 	"puchflix-go/internal/provider"
 	"puchflix-go/internal/resolver"
 	"puchflix-go/internal/service"
@@ -21,12 +26,24 @@ import (
 )
 
 type Server struct {
-	svc   *service.Service
-	cfg   *config.Config
-	cache *cache.Cache
-	mux   *http.ServeMux
-	http  *http.Client
-	aria  *sonarr.Aria2
+	svc          *service.Service
+	cfg          *config.Config
+	cache        *cache.Cache
+	mux          *http.ServeMux
+	http         *http.Client
+	aria         *sonarr.Aria2
+	covers       *covers.Store
+	anilistCache *diskcache.Store
+}
+
+func openDiskCache(dir string) *diskcache.Store {
+	st, err := diskcache.Open(dir, 24*time.Hour)
+	if err != nil {
+		alt := filepath.Join(os.TempDir(), "puchflix-cache", filepath.Base(dir))
+		log.Printf("diskcache: %s no se pudo abrir (%v); uso %s", dir, err, alt)
+		st, _ = diskcache.Open(alt, 24*time.Hour)
+	}
+	return st
 }
 
 func New(svc *service.Service, cfg *config.Config) *Server {
@@ -34,6 +51,8 @@ func New(svc *service.Service, cfg *config.Config) *Server {
 		svc: svc, cfg: cfg, cache: cache.New(512), mux: http.NewServeMux(),
 		http: provider.NewHTTPClient(), aria: sonarr.NewAria2(cfg.Aria2URL, cfg.Aria2Secret),
 	}
+	s.covers = covers.New(openDiskCache(filepath.Join(cfg.CacheDir, "covers")), s.http)
+	s.anilistCache = openDiskCache(filepath.Join(cfg.CacheDir, "anilist"))
 	s.routes()
 	return s
 }
@@ -63,6 +82,7 @@ func (s *Server) authorized(r *http.Request) bool {
 	// Sin API key: salud, proxy de video/descargas firmadas, torznab (usa apikey),
 	// el shim qBittorrent (Sonarr usa login propio) y los .torrent firmados.
 	if path == "/health" || path == "/api/v1/stream" || path == "/api/v1/dl" ||
+		path == "/api/v1/covers/proxy" ||
 		strings.HasPrefix(path, "/api/v2/") || strings.HasPrefix(path, "/sonarr/torrent/") {
 		return true
 	}
@@ -98,6 +118,9 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("GET /api/v1/dl", s.handleDownload)
 	s.mux.HandleFunc("GET /api/v1/resolve", s.handleResolve)
 	s.mux.HandleFunc("GET /api/v1/aria2/status", s.handleAria2Status)
+	s.mux.HandleFunc("GET /api/v1/covers/proxy", s.covers.ServeProxy)
+	s.mux.HandleFunc("GET /api/v1/anilist/popular", s.handleAniListPopular)
+	s.mux.HandleFunc("GET /api/v1/anilist/media", s.handleAniListMedia)
 	s.mux.HandleFunc("GET /api/v1/catalog/stats", s.handleCatalogStats)
 	s.mux.HandleFunc("DELETE /api/v1/catalog/cache", s.handleCatalogClear)
 	s.mux.HandleFunc("GET /sonarr/torrent/{name}", s.handleTorrentFile)

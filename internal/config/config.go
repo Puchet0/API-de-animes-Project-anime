@@ -27,6 +27,7 @@ type Config struct {
 	SonarrDir       string // el mismo directorio tal como lo ve Sonarr (content_path)
 	QBUser          string
 	QBPass          string
+	CacheDir        string // caché en disco: portadas y metadatos AniList (24h)
 }
 
 var defaults = map[string]string{
@@ -38,6 +39,7 @@ var defaults = map[string]string{
 	"Aria2Dir":         "/downloads/aria2",
 	"QB_USERNAME":      "sonarr",
 	"QB_PASSWORD":      "cambia-esta-clave",
+	"CACHE_DIR":        "./cache",
 }
 
 // Load lee .env (junto al ejecutable o al cwd) y el entorno del proceso.
@@ -68,6 +70,7 @@ func Load() *Config {
 		SonarrDir:       strings.TrimSpace(os.Getenv("SONARR_ARIA2_DIR")),
 		QBUser:          get("QB_USERNAME"),
 		QBPass:          get("QB_PASSWORD"),
+		CacheDir:        get("CACHE_DIR"),
 	}
 	if cfg.Aria2Dir == "" {
 		cfg.Aria2Dir = "/downloads/aria2"
