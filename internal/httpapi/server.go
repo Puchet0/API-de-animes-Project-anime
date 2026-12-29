@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"io"
 	"log"
+	"net"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -26,14 +27,17 @@ import (
 )
 
 type Server struct {
-	svc          *service.Service
-	cfg          *config.Config
-	cache        *cache.Cache
-	mux          *http.ServeMux
-	http         *http.Client
-	aria         *sonarr.Aria2
-	covers       *covers.Store
-	anilistCache *diskcache.Store
+	svc            *service.Service
+	cfg            *config.Config
+	cache          *cache.Cache
+	mux            *http.ServeMux
+	http           *http.Client
+	aria           *sonarr.Aria2
+	covers         *covers.Store
+	anilistCache   *diskcache.Store
+	allowedNets    []*net.IPNet
+	allowedOrigin  map[string]bool
+	allowAnyOrigin bool
 }
 
 func openDiskCache(dir string) *diskcache.Store {
@@ -53,13 +57,37 @@ func New(svc *service.Service, cfg *config.Config) *Server {
 	}
 	s.covers = covers.New(openDiskCache(filepath.Join(cfg.CacheDir, "covers")), s.http)
 	s.anilistCache = openDiskCache(filepath.Join(cfg.CacheDir, "anilist"))
+	for _, cidr := range cfg.AllowedIPs {
+		if _, n, err := net.ParseCIDR(cidr); err == nil {
+			s.allowedNets = append(s.allowedNets, n)
+		}
+	}
+	s.allowedOrigin = map[string]bool{}
+	for _, o := range cfg.AllowedOrigins {
+		if o == "*" {
+			s.allowAnyOrigin = true
+		}
+		s.allowedOrigin[strings.TrimRight(o, "/")] = true
+	}
 	s.routes()
 	return s
 }
 
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	// CORS para que una web/APP propia pueda consumir la API y reproducir el stream
-	w.Header().Set("Access-Control-Allow-Origin", "*")
+	// Solo IPs permitidas (por defecto LAN/Tailscale/Docker; nunca internet abierta)
+	if !s.ipAllowed(r) {
+		writeError(w, http.StatusForbidden, "IP no permitida")
+		return
+	}
+	// CORS solo para los orígenes permitidos (la web propia)
+	if origin := r.Header.Get("Origin"); origin != "" {
+		if s.allowAnyOrigin {
+			w.Header().Set("Access-Control-Allow-Origin", "*")
+		} else if s.allowedOrigin[strings.TrimRight(origin, "/")] {
+			w.Header().Set("Access-Control-Allow-Origin", origin)
+			w.Header().Set("Vary", "Origin")
+		}
+	}
 	w.Header().Set("Access-Control-Allow-Methods", "GET, POST, DELETE, OPTIONS")
 	w.Header().Set("Access-Control-Allow-Headers", "Content-Type, X-API-Key, Range")
 	w.Header().Set("Access-Control-Expose-Headers", "Content-Length, Content-Range, Accept-Ranges, X-Stream-Url, X-Resolved-Url")
@@ -72,6 +100,27 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.mux.ServeHTTP(w, r)
+}
+
+// ipAllowed compara la IP del par TCP contra ALLOWED_IPS (CIDR).
+func (s *Server) ipAllowed(r *http.Request) bool {
+	if len(s.allowedNets) == 0 {
+		return true
+	}
+	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		host = r.RemoteAddr
+	}
+	ip := net.ParseIP(strings.TrimSpace(host))
+	if ip == nil {
+		return false
+	}
+	for _, n := range s.allowedNets {
+		if n.Contains(ip) {
+			return true
+		}
+	}
+	return false
 }
 
 func (s *Server) authorized(r *http.Request) bool {

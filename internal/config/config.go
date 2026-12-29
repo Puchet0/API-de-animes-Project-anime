@@ -27,7 +27,9 @@ type Config struct {
 	SonarrDir       string // el mismo directorio tal como lo ve Sonarr (content_path)
 	QBUser          string
 	QBPass          string
-	CacheDir        string // caché en disco: portadas y metadatos AniList (24h)
+	CacheDir        string   // caché en disco: portadas y metadatos AniList (24h)
+	AllowedIPs      []string // CIDRs con acceso al backend (defensa en profundidad; vacío = todos)
+	AllowedOrigins  []string // orígenes CORS permitidos (vacío = ninguno salvo ALLOWED_ORIGINS=*)
 }
 
 var defaults = map[string]string{
@@ -40,6 +42,8 @@ var defaults = map[string]string{
 	"QB_USERNAME":      "sonarr",
 	"QB_PASSWORD":      "cambia-esta-clave",
 	"CACHE_DIR":        "./cache",
+	"ALLOWED_IPS":      "127.0.0.0/8,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,100.64.0.0/10,::1/128,fc00::/7,fe80::/10",
+	"ALLOWED_ORIGINS":  "https://puchflix-anime.puchet.dpdns.org",
 }
 
 // Load lee .env (junto al ejecutable o al cwd) y el entorno del proceso.
@@ -71,6 +75,8 @@ func Load() *Config {
 		QBUser:          get("QB_USERNAME"),
 		QBPass:          get("QB_PASSWORD"),
 		CacheDir:        get("CACHE_DIR"),
+		AllowedIPs:      splitCSV(get("ALLOWED_IPS")),
+		AllowedOrigins:  splitCSV(get("ALLOWED_ORIGINS")),
 	}
 	if cfg.Aria2Dir == "" {
 		cfg.Aria2Dir = "/downloads/aria2"
